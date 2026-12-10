@@ -1,0 +1,42 @@
+# See https://github.com/github/gitignore/blob/main/Node.gitignore
+node_modules/
+**/node_modules/
+pnpm-lock.yaml
+yarn.lock
+package-lock-lock.json
+
+# See https://github.com/github/gitignore/blob/main/React.gitignore
+.buildinfo
+.next/
+-out/
+*.local
+lib/
+dist/
+
+# Dependencies
+/node_modules/
+/.pnp/
+yarn.lock
+package-lock.json
+
+# Environment variables
+.env
+.env.example
+
+# Optional Compiled Assets
+/dist
+/build
+
+# Miscellaneous
+/.cache
+/coverage
+
+# Debug
+node_modules/
+.DS_Store
+/ TurboMagic
+
+# Server
+/server/node_modules/
+/server/.env
+/server/.env.example
