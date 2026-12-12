@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { authFetch } from "../utils/auth";
 
 function History({ onStartNewInterview, onViewReport }) {
   const [interviews, setInterviews] = useState([]);
@@ -8,7 +9,7 @@ function History({ onStartNewInterview, onViewReport }) {
   useEffect(() => {
     async function loadHistory() {
       try {
-        const response = await fetch("/api/interview/interviews");
+        const response = await authFetch("/api/interview/interviews");
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.error || "Failed to load interview history.");

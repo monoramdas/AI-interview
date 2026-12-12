@@ -1,11 +1,37 @@
 import { useState } from "react";
+import axios from "axios";
 
-function SignUp({ onLoginClick }) {
+function SignUp({ onLoginClick, onAuthSuccess }) {
   const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleSubmit(event) {
     event.preventDefault();
-    setMessage("Account creation is not connected to an authentication service yet.");
+    setMessage("");
+    setIsSubmitting(true);
+
+    const name = event.target.elements["name"].value;
+    const email = event.target.elements["email"].value;
+    const password = event.target.elements["password"].value;
+
+    axios
+      .post("/api/auth/signup", { name, email, password })
+      .then((response) => {
+        const { user, token } = response.data;
+        // Store token and call auth success callback
+        localStorage.setItem("token", token);
+        setMessage("Account created successfully! You can now log in.");
+        setIsSubmitting(false);
+        if (onAuthSuccess) {
+          onAuthSuccess(user, token);
+        }
+      })
+      .catch((error) => {
+        setMessage(
+          error.response?.data?.error || "Something went wrong. Please try again."
+        );
+        setIsSubmitting(false);
+      });
   }
 
   return (
@@ -67,8 +93,9 @@ function SignUp({ onLoginClick }) {
           <button
             type="submit"
             className="w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            disabled={isSubmitting}
           >
-            Create account
+            {isSubmitting ? "Creating..." : "Create account"}
           </button>
         </form>
 

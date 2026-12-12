@@ -1,11 +1,36 @@
 import { useState } from "react";
+import axios from "axios";
 
-function Login({ onSignUpClick }) {
+function Login({ onSignUpClick, onAuthSuccess }) {
   const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleSubmit(event) {
     event.preventDefault();
-    setMessage("Login is not connected to an authentication service yet.");
+    setMessage("");
+    setIsSubmitting(true);
+
+    const email = event.target.elements["email"].value;
+    const password = event.target.elements["password"].value;
+
+    axios
+      .post("/api/auth/login", { email, password })
+      .then((response) => {
+        const { user, token } = response.data;
+        // Store token and call auth success callback
+        localStorage.setItem("token", token);
+        setMessage("Logged in successfully!");
+        setIsSubmitting(false);
+        if (onAuthSuccess) {
+          onAuthSuccess(user, token);
+        }
+      })
+      .catch((error) => {
+        setMessage(
+          error.response?.data?.error || "Something went wrong. Please try again."
+        );
+        setIsSubmitting(false);
+      });
   }
 
   return (
@@ -52,8 +77,9 @@ function Login({ onSignUpClick }) {
           <button
             type="submit"
             className="w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            disabled={isSubmitting}
           >
-            Log in
+            {isSubmitting ? "Logging in..." : "Log in"}
           </button>
         </form>
 

@@ -29,6 +29,12 @@ function AppRoutes() {
     navigate("/upload");
   }
 
+  function handleAuthSuccess(user, token) {
+    console.log("Auth successful for:", user);
+    // After login/signup, go to upload CV page to start an interview
+    navigate("/upload");
+  }
+
   return (
     <RootLayout>
       <Routes>
@@ -62,8 +68,8 @@ function AppRoutes() {
           }
         />
         <Route path="/avatar-demo" element={<InterviewerAvatarDemo />} />
-        <Route path="/login" element={<Login onSignUpClick={() => navigate("/signup")} />} />
-        <Route path="/signup" element={<SignUp onLoginClick={() => navigate("/login")} />} />
+        <Route path="/login" element={<Login onSignUpClick={() => navigate("/signup")} onAuthSuccess={handleAuthSuccess} />} />
+        <Route path="/signup" element={<SignUp onLoginClick={() => navigate("/login")} onAuthSuccess={handleAuthSuccess} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </RootLayout>

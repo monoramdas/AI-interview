@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { authFetch } from "../utils/auth";
 
 function UploadCV() {
   const [file, setFile] = useState(null);
@@ -42,7 +43,7 @@ function UploadCV() {
       const formData = new FormData();
       formData.append("cv", selectedFile);
 
-      const response = await fetch("/api/cv", {
+      const response = await authFetch("/api/cv", {
         method: "POST",
         body: formData,
       });
@@ -77,7 +78,7 @@ function UploadCV() {
     setError(null);
     setIsStarting(true);
     try {
-      const response = await fetch("/api/interview/start", {
+      const response = await authFetch("/api/interview/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cvData, role, level: level || "Junior" }),
@@ -105,11 +106,16 @@ function UploadCV() {
   };
 
   return (
-    <div className="max-w-xl w-full space-y-4">
+    <div className="max-w-xl w-full space-y-6 bg-white py-8 rounded-lg shadow-md">
       {/* Error display */}
       {error && (
-        <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded">
-          {error}
+        <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded flex items-start gap-3">
+          <svg className="flex-shrink-0 w-5 h-5 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="15" y1="9" x2="15" y2="15"/>
+            <line x1="9" y1="15" x2="15" y2="15"/>
+          </svg>
+          <span>{error}</span>
         </div>
       )}
 
@@ -122,9 +128,9 @@ function UploadCV() {
           type="file"
           accept=".pdf, .docx"
           onChange={handleFileChange}
-          className="mt-1 block w-full text-sm text-gray-500 file:mr-2 file:py-2 file:px-4 file:rounded-md file:text-sm file:font-medium file:bg-gray-50 file:text-gray-700 hover:file:text-blue-700"
+          className="mt-1 block w-full text-sm text-gray-500 rounded-md border-gray-300 shadow-sm px-4 py-2 focus:border-primary-600 focus:ring-2 focus:ring-primary-200 transition-colors"
         />
-        {isUploading && <p className="text-sm text-gray-500">Processing...</p>}
+        {isUploading && <p className="mt-2 text-sm text-gray-500">Processing CV...</p>}
       </div>
 
       {/* Role and Level selection */}
@@ -134,13 +140,13 @@ function UploadCV() {
           value={role}
           onChange={(e) => setRole(e.target.value)}
           placeholder="e.g. Backend Engineer, Frontend Engineer, Full Stack"
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm"
+          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm px-4 py-2 focus:border-primary-600 focus:ring-2 focus:ring-primary-200 sm:text-sm transition-colors"
         />
         <label className="block text-gray-700 font-medium mt-4">Experience Level</label>
         <select
           value={level}
           onChange={(e) => setLevel(e.target.value)}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm"
+          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm px-4 py-2 focus:border-primary-600 focus:ring-2 focus:ring-primary-200 sm:text-sm transition-colors"
         >
           <option value="">Select level</option>
           <option value="Junior">Junior</option>
@@ -152,11 +158,11 @@ function UploadCV() {
 
       {/* CV Preview */}
       {cvPreview && (
-        <div className="mt-6 p-4 bg-gray-50 rounded border">
+        <div className="mt-6 p-6 bg-white rounded-lg border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-600">
             CV extracted (preview): {cvPreview}
           </p>
-          <p className="text-xs text-gray-500">
+          <p className="mt-2 text-xs text-gray-500">
             If the preview looks correct, enter your target role and level above and click
             "Start Interview". If not, please upload a different CV file.
           </p>
@@ -167,7 +173,7 @@ function UploadCV() {
       <button
         onClick={handleStart}
         disabled={!file || !cvData || !role || isUploading || isStarting}
-        // className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50"
+        className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 shadow-sm"
       >
         {isUploading ? "Processing CV..." : isStarting ? "Starting interview..." : "Start Interview"}
       </button>

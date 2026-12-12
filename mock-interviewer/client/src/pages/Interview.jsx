@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { Mic } from "lucide-react";
 import InterviewerAvatar from "../components/InterviewerAvatar";
+import { authFetch } from "../utils/auth";
 
 const MIN_ANSWERS_BEFORE_FINISH = 2;
 
@@ -53,7 +54,7 @@ function Interview({ onFinish }) {
 
     async function synthesizeAndPlayQuestion() {
       try {
-        const response = await fetch("/api/interview/speech", {
+        const response = await authFetch("/api/interview/speech", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: currentQuestion }),
@@ -207,7 +208,7 @@ function Interview({ onFinish }) {
     setIsLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/interview/answer", {
+      const response = await authFetch("/api/interview/answer", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -261,7 +262,7 @@ function Interview({ onFinish }) {
     setIsLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/interview/finish", {
+      const response = await authFetch("/api/interview/finish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId }),

@@ -33,12 +33,17 @@ app.get("/health", (req, res) => {
 // Import routes
 import cvRoutes from "./routes/cv.js";
 import interviewRoutes from "./routes/interview.js";
+import authRoutes from "./routes/auth.js";
+import { protect } from "./services/auth.js";
 
-// CV upload and parsing routes
-app.use("/api/cv", cvRoutes);
+// CV upload and parsing routes (require login)
+app.use("/api/cv", protect, cvRoutes);
 
-// Interview routes
-app.use("/api/interview", interviewRoutes);
+// Interview routes (require login)
+app.use("/api/interview", protect, interviewRoutes);
+
+// Auth routes (public)
+app.use("/api/auth", authRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res) => {
