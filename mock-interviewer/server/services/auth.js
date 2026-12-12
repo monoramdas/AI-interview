@@ -73,8 +73,3 @@ export function protect(req, res, next) {
     return res.status(401).json({ error: "Not authorized, token failed" });
   }
 }
-
-// Optional: Generate a refresh token (simple implementation)
-export function generateRefreshToken(userId) {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "30d" });
-}

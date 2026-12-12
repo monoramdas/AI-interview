@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { authFetch } from "../utils/auth";
 
-function History({ onStartNewInterview, onViewReport }) {
+function History({ onStartNewInterview, onViewReport, onResumeInterview }) {
   const [interviews, setInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -80,35 +80,58 @@ function History({ onStartNewInterview, onViewReport }) {
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Role</th>
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Level</th>
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Score</th>
-                      <th className="p-3 text-left text-sm font-medium text-gray-600">Report</th>
+                      <th className="p-3 text-left text-sm font-medium text-gray-600">Questions</th>
+                      <th className="p-3 text-left text-sm font-medium text-gray-600">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {interviews.map((interview) => (
-                      <tr key={interview.id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="p-3 text-sm text-gray-500">
-                          {new Date(interview.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="p-3 text-sm font-medium text-gray-700">
-                          {interview.role}
-                        </td>
-                        <td className="p-3 text-sm text-gray-500">
-                          {interview.level}
-                        </td>
-                        <td className="p-3 text-sm font-medium">
-                          {interview.final_score ? `${interview.final_score}/10` : "N/A"}
-                        </td>
-                        <td className="p-3 text-sm">
-                          <button
-                            onClick={() => onViewReport(interview.report_json)}
-                            disabled={!interview.report_json}
-                            className="text-blue-600 hover:text-blue-800 disabled:text-gray-400"
-                          >
-                            View report
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {interviews.map((interview) => {
+                      const isComplete = interview.final_score !== undefined && interview.report_json;
+                      const isIncomplete = interview.questionsAsked > 0 && !isComplete;
+
+                      return (
+                        <tr key={interview.id} className="border-b border-gray-100 hover:bg-gray-50">
+                          <td className="p-3 text-sm text-gray-500">
+                            {new Date(interview.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="p-3 text-sm font-medium text-gray-700">
+                            {interview.role}
+                          </td>
+                          <td className="p-3 text-sm text-gray-500">
+                            {interview.level}
+                          </td>
+                          <td className="p-3 text-sm font-medium">
+                            {isComplete ? `${interview.final_score}/10` : "In Progress"}
+                          </td>
+                          <td className="p-3 text-sm text-gray-500">
+                            {interview.questionsAsked || 0} / 10
+                          </td>
+                          <td className="p-3 text-sm">
+                            <div className="flex gap-2">
+                              {isComplete && interview.report_json && (
+                                <button
+                                  onClick={() => onViewReport(interview.report_json)}
+                                  className="text-blue-600 hover:text-blue-800"
+                                >
+                                  View report
+                                </button>
+                              )}
+                              {isIncomplete && (
+                                <button
+                                  onClick={() => onResumeInterview(interview.id)}
+                                  className="text-green-600 hover:text-green-800 font-medium"
+                                >
+                                  Resume
+                                </button>
+                              )}
+                              {!isComplete && interview.questionsAsked === 0 && (
+                                <span className="text-gray-400">Not started</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

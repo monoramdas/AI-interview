@@ -23,10 +23,7 @@ const userSchema = new Schema(
       required: [true, "Password is required"],
       minlength: [6, "Password must be at least 6 characters"],
     },
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
+    // Remove duplicate createdAt - use timestamps.createdAt instead
   },
   {
     timestamps: true,

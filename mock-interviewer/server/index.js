@@ -25,6 +25,10 @@ app.use(
 // Body parsing middleware
 app.use(express.json({ limit: "10mb" }));
 
+// Rate limiting
+import { authLimiter, aiLimiter, generalLimiter } from "./middleware/rateLimit.js";
+app.use(generalLimiter);
+
 // Health check endpoint
 app.get("/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
@@ -36,14 +40,10 @@ import interviewRoutes from "./routes/interview.js";
 import authRoutes from "./routes/auth.js";
 import { protect } from "./services/auth.js";
 
-// CV upload and parsing routes (require login)
-app.use("/api/cv", protect, cvRoutes);
-
-// Interview routes (require login)
-app.use("/api/interview", protect, interviewRoutes);
-
-// Auth routes (public)
-app.use("/api/auth", authRoutes);
+// Apply specific rate limiters to routes
+app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/cv", protect, aiLimiter, cvRoutes);
+app.use("/api/interview", protect, aiLimiter, interviewRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res) => {

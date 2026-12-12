@@ -7,7 +7,7 @@ const turnSchema = new Schema(
   {
     interviewId: {
       type: Schema.Types.ObjectId,
-      ref: "Interview",
+      ref: "AIinterview",
       required: [true, "Interview reference is required"],
     },
     question: {

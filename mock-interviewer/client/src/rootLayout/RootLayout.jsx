@@ -1,7 +1,14 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { isAuthenticated, clearAuthToken } from "../utils/auth";
 
 function RootLayout({ children }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    clearAuthToken();
+    navigate("/");
+  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-gray-50">
@@ -12,32 +19,46 @@ function RootLayout({ children }) {
             {/* <span className="hidden text-xl font-semibold sm:inline">AI Interviewer</span> */}
           </NavLink>
           <nav aria-label="Main navigation" className="flex items-center gap-2 sm:gap-4">
-            <NavLink
-              to="/history"
-              className={({ isActive }) =>
-                `text-sm ${isActive ? "font-semibold text-blue-700" : "text-gray-600 hover:text-gray-900"}`
-              }
-            >
-              History
-            </NavLink>
-            <NavLink
-              to="/login"
-              className={({ isActive }) =>
-                `text-sm ${isActive ? "font-semibold text-blue-700" : "text-gray-600 hover:text-gray-900"}`
-              }
-            >
-              Log in
-            </NavLink>
-            <NavLink
-              to="/signup"
-              className={({ isActive }) =>
-                `rounded-md px-3 py-2 text-sm font-medium ${
-                  isActive ? "bg-blue-700 text-white" : "bg-blue-600 text-white hover:bg-blue-700"
-                }`
-              }
-            >
-              Sign up
-            </NavLink>
+            {isAuthenticated() ? (
+              <>
+                <NavLink
+                  to="/history"
+                  className={({ isActive }) =>
+                    `text-sm ${isActive ? "font-semibold text-blue-700" : "text-gray-600 hover:text-gray-900"}`
+                  }
+                >
+                  History
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <NavLink
+                  to="/login"
+                  className={({ isActive }) =>
+                    `text-sm ${isActive ? "font-semibold text-blue-700" : "text-gray-600 hover:text-gray-900"}`
+                  }
+                >
+                  Log in
+                </NavLink>
+                <NavLink
+                  to="/signup"
+                  className={({ isActive }) =>
+                    `rounded-md px-3 py-2 text-sm font-medium ${
+                      isActive ? "bg-blue-700 text-white" : "bg-blue-600 text-white hover:bg-blue-700"
+                    }`
+                  }
+                >
+                  Sign up
+                </NavLink>
+              </>
+            )}
           </nav>
         </div>
       </header>

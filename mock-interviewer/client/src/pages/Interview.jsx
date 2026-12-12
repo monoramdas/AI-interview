@@ -13,7 +13,7 @@ function Interview({ onFinish }) {
   const [sessionId, setSessionId] = useState(search?.sessionId || "");
   const [currentQuestion, setCurrentQuestion] = useState(search?.firstQuestion || "");
   const [answer, setAnswer] = useState("");
-  const [turn, setTurn] = useState(1);
+  const [turn, setTurn] = useState(search?.turn || 1);
   const [isLoading, setIsLoading] = useState(false);
   const [evaluation, setEvaluation] = useState(null);
   const [interviewDone, setInterviewDone] = useState(false);
@@ -198,7 +198,7 @@ function Interview({ onFinish }) {
     }
     setSessionId(search.sessionId);
     setCurrentQuestion(search.firstQuestion);
-    setTurn(1);
+    setTurn(search.turn || 1);
     setError("");
   }, [search.sessionId, search.firstQuestion]);
 

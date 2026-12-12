@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import Landing from "../pages/Landing";
 import History from "../pages/History";
@@ -9,6 +9,7 @@ import RootLayout from "../rootLayout/RootLayout";
 import UploadCV from "../pages/UploadCV";
 import Login from "../pages/Login";
 import SignUp from "../pages/SignUp";
+import { authFetch } from "../utils/auth";
 
 function AppRoutes() {
   const [report, setReport] = useState(null);
@@ -27,6 +28,34 @@ function AppRoutes() {
   function startNewInterview() {
     setReport(null);
     navigate("/upload");
+  }
+
+  async function handleResumeInterview(interviewId) {
+    try {
+      const response = await authFetch("/api/interview/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interviewId }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to resume interview");
+      }
+
+      // Navigate to interview page with the resumed session data
+      navigate("/interview", {
+        state: {
+          sessionId: data.sessionId,
+          firstQuestion: data.firstQuestion,
+          role: data.role,
+          level: data.level,
+        },
+      });
+    } catch (err) {
+      console.error("Resume interview error:", err);
+      alert(err.message || "Failed to resume interview. Please try again.");
+    }
   }
 
   function handleAuthSuccess(user, token) {
@@ -64,6 +93,7 @@ function AppRoutes() {
             <History
               onStartNewInterview={startNewInterview}
               onViewReport={viewSavedReport}
+              onResumeInterview={handleResumeInterview}
             />
           }
         />
