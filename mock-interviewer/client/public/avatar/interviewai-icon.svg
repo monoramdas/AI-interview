@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="icon-title">
+  <title id="icon-title">InterviewAI icon</title>
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="0.58" stop-color="#5145D8"/>
+      <stop offset="1" stop-color="#0F285C"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="29" y1="31" x2="103" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A5B4FC"/>
+      <stop offset="0.56" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#2DD4BF"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="7" width="114" height="114" rx="32" fill="url(#bg)"/>
+  <rect x="8" y="8" width="112" height="112" rx="31" fill="none" stroke="#C7D2FE" stroke-opacity=".28" stroke-width="1.5"/>
+  <g fill="none" stroke="url(#wave)" stroke-linecap="round" stroke-width="9">
+    <path d="M31 54v20"/>
+    <path d="M48 39v50"/>
+    <path d="M65 29v70"/>
+    <path d="M82 44v40"/>
+    <path d="M99 55v18"/>
+  </g>
+  <circle cx="101" cy="26" r="5" fill="#2DD4BF"/>
+  <circle cx="101" cy="26" r="10" fill="#2DD4BF" opacity=".2"/>
+</svg>

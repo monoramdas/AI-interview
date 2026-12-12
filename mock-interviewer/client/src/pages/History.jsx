@@ -26,7 +26,7 @@ function History({ onStartNewInterview, onViewReport }) {
 
   if (interviews.length === 0 && !loading) {
     return (
-      <div className="min-h-screen bg-gray-50 py-12">
+      <div className="flex min-h-full items-center justify-center bg-gray-50 px-4 py-12">
         <div className="max-w-3xl mx-auto text-center">
           <div className="h-12 w-12 bg-gray-200 rounded-xl flex items-center justify-center mx-auto mb-6">
             <svg className="h-6 w-6 text-gray-400" viewBox="0 0 24 24" fill="currentColor">
@@ -49,33 +49,18 @@ function History({ onStartNewInterview, onViewReport }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="avatar-container">
-                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M12 6v6l4 2"/>
-                </svg>
-              </div>
-              <span className="text-xl font-semibold">Interview History</span>
-            </div>
-            <div className="hidden md:flex items-center gap-4">
-              <button
-                onClick={onStartNewInterview}
-                className="text-gray-600 hover:text-gray-900 text-sm"
-              >
-                New Interview
-              </button>
-            </div>
-          </div>
+    <div className="min-h-full bg-gray-50 p-4">
+      <div className="max-w-5xl mx-auto">
+        <div className="mb-6 flex items-center justify-between">
+          <h1 className="text-xl font-semibold text-gray-900">Interview History</h1>
+          <button
+            type="button"
+            onClick={onStartNewInterview}
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            New Interview
+          </button>
         </div>
-      </header>
-
-      <main className="flex-1 p-4">
-        <div className="max-w-5xl mx-auto">
           {loading ? (
             <div className="text-center py-8">
               <p>Loading interview history...</p>
@@ -135,8 +120,7 @@ function History({ onStartNewInterview, onViewReport }) {
               )}
             </div>
           )}
-        </div>
-      </main>
+      </div>
     </div>
   );
 }

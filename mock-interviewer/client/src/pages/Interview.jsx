@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { Mic, MicOff, Volume2 } from "lucide-react";
-import InterviewerAvatar from "./InterviewerAvatar";
+import { Mic } from "lucide-react";
+import InterviewerAvatar from "../components/InterviewerAvatar";
 
 const MIN_ANSWERS_BEFORE_FINISH = 2;
 
-function Interview({ onFinish, onGoToReport }) {
+function Interview({ onFinish }) {
   const location = useLocation();
   const search = location.state || {};
 
@@ -19,13 +19,21 @@ function Interview({ onFinish, onGoToReport }) {
   const [error, setError] = useState("");
   const [speechError, setSpeechError] = useState("");
   const [isSpeechLoading, setIsSpeechLoading] = useState(false);
-  const [speechRetry, setSpeechRetry] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isFinishingAnswer, setIsFinishingAnswer] = useState(false);
+  const [answerFinished, setAnswerFinished] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [cameraRetry, setCameraRetry] = useState(0);
+  const [cameraReady, setCameraReady] = useState(false);
   const questionAudioRef = useRef(null);
   const questionAudioUrlRef = useRef("");
+  const cameraRef = useRef(null);
+  const cameraStreamRef = useRef(null);
   const recognitionRef = useRef(null);
   const shouldKeepListeningRef = useRef(false);
+  const finishRequestedRef = useRef(false);
   const recognitionRestartRef = useRef(null);
   const avatarState = isLoading ? "thinking" : isListening ? "listening" : isSpeaking ? "speaking" : "idle";
   const avatarStatus = {
@@ -69,12 +77,14 @@ function Interview({ onFinish, onGoToReport }) {
           setIsSpeaking(true);
         };
         audio.onended = () => {
-          if (active) setIsSpeaking(false);
+          if (!active) return;
+          setIsSpeaking(false);
+          startListening();
         };
         audio.onerror = () => {
           if (!active) return;
           setIsSpeaking(false);
-          setSpeechError("Edge TTS audio could not be played. Click “Speak question” to retry.");
+          setSpeechError("Interviewer audio could not be played. Check your browser audio settings.");
         };
         questionAudioRef.current = audio;
         questionAudioUrlRef.current = audioUrl;
@@ -85,7 +95,7 @@ function Interview({ onFinish, onGoToReport }) {
           if (!active) return;
           setIsSpeaking(false);
           if (playError.name === "NotAllowedError") {
-            setSpeechError("The browser blocked automatic playback. Click “Speak question” to hear it.");
+            setSpeechError("The browser blocked automatic interviewer audio. Check your browser audio settings.");
           } else {
             throw playError;
           }
@@ -119,7 +129,60 @@ function Interview({ onFinish, onGoToReport }) {
         questionAudioUrlRef.current = "";
       }
     };
-  }, [currentQuestion, speechRetry]);
+  }, [currentQuestion]);
+
+  useEffect(() => {
+    if (!sessionId) return undefined;
+
+    let active = true;
+    let stream;
+    setCameraLoading(true);
+    setCameraError("");
+    setCameraReady(false);
+
+    async function requestCamera() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Camera access requires a supported browser and a secure connection.");
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        cameraStreamRef.current = stream;
+        if (cameraRef.current) cameraRef.current.srcObject = stream;
+        setCameraReady(true);
+      } catch (cameraRequestError) {
+        if (!active) return;
+        setCameraError(
+          cameraRequestError.name === "NotAllowedError" || cameraRequestError.name === "SecurityError"
+            ? "Camera access was denied. Allow camera access to show your preview."
+            : cameraRequestError.name === "NotFoundError"
+              ? "No camera was found. Connect a camera and try again."
+              : cameraRequestError.message || "Unable to start the camera."
+        );
+      } finally {
+        if (active) setCameraLoading(false);
+      }
+    }
+
+    requestCamera();
+    return () => {
+      active = false;
+      stream?.getTracks().forEach((track) => track.stop());
+      if (cameraStreamRef.current === stream) cameraStreamRef.current = null;
+      if (cameraRef.current) cameraRef.current.srcObject = null;
+    };
+  }, [sessionId, cameraRetry]);
+
+  useEffect(() => {
+    if (cameraReady && cameraRef.current && cameraStreamRef.current) {
+      cameraRef.current.srcObject = cameraStreamRef.current;
+    }
+  }, [cameraReady]);
 
   useEffect(() => () => {
     shouldKeepListeningRef.current = false;
@@ -173,6 +236,8 @@ function Interview({ onFinish, onGoToReport }) {
       setTurn(data.orderIndex);
       setEvaluation(data.evaluation);
       setAnswer(""); // Clear the input
+      setIsFinishingAnswer(false);
+      setAnswerFinished(false);
     } catch (err) {
       console.error("Answer processing error:", err);
       setError(err.message || "Unable to process your answer. Please try again.");
@@ -183,7 +248,7 @@ function Interview({ onFinish, onGoToReport }) {
 
   function handleSubmit() {
     const trimmed = answer.trim();
-    if (!trimmed || isLoading || isListening || interviewDone) return;
+    if (!trimmed || !answerFinished || isLoading || isListening || interviewDone) return;
     stopQuestionAudio();
     setEvaluation(null);
     fetchNextQuestion();
@@ -217,17 +282,11 @@ function Interview({ onFinish, onGoToReport }) {
     }
   }
 
-  function toggleListening() {
-    if (isListening) {
-      shouldKeepListeningRef.current = false;
-      clearTimeout(recognitionRestartRef.current);
-      recognitionRef.current?.stop();
-      return;
-    }
-
+  function startListening() {
+    if (shouldKeepListeningRef.current || interviewDone || answerFinished) return;
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setError("Speech recognition is not supported in this browser. You can type your answer instead.");
+      setError("Speech recognition is not supported in this browser.");
       return;
     }
 
@@ -258,12 +317,17 @@ function Interview({ onFinish, onGoToReport }) {
           ? "Microphone access was denied. Allow microphone access in your browser settings."
           : event.error === "audio-capture"
             ? "No microphone was found. Check your microphone connection and try again."
-            : "Speech recognition stopped. Please try again or type your answer."
+            : "Speech recognition stopped. Try starting your answer again."
       );
     };
     recognition.onend = () => {
       if (!shouldKeepListeningRef.current) {
         setIsListening(false);
+        if (finishRequestedRef.current) {
+          finishRequestedRef.current = false;
+          setIsFinishingAnswer(false);
+          setAnswerFinished(true);
+        }
         return;
       }
 
@@ -280,6 +344,7 @@ function Interview({ onFinish, onGoToReport }) {
     };
 
     recognitionRef.current = recognition;
+    finishRequestedRef.current = false;
     shouldKeepListeningRef.current = true;
     setError("");
     try {
@@ -292,26 +357,14 @@ function Interview({ onFinish, onGoToReport }) {
     }
   }
 
-  function replayQuestion() {
-    if (!currentQuestion || isSpeechLoading) {
-      return;
-    }
-
-    const audio = questionAudioRef.current;
-    if (!audio) {
-      setSpeechRetry((retry) => retry + 1);
-      return;
-    }
-
-    audio.currentTime = 0;
-    audio.play().catch((playError) => {
-      setIsSpeaking(false);
-      setSpeechError(
-        playError.name === "NotAllowedError"
-          ? "The browser blocked playback. Click “Speak question” to try again."
-          : "Edge TTS playback failed. Please try again."
-      );
-    });
+  function finishAnswer() {
+    if (!isListening || !answer.trim() || isLoading || interviewDone) return;
+    finishRequestedRef.current = true;
+    shouldKeepListeningRef.current = false;
+    clearTimeout(recognitionRestartRef.current);
+    recognitionRef.current?.stop();
+    setIsListening(false);
+    setIsFinishingAnswer(true);
   }
 
   function stopQuestionAudio() {
@@ -322,148 +375,128 @@ function Interview({ onFinish, onGoToReport }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header with turn counter */}
-      <header className="bg-white border-b border-gray-200 p-4 shadow-sm">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div>
-            <div>
-              <h2 className="text-xl font-semibold">Interview in Progress</h2>
-              <p className="text-gray-500 text-sm">
-                Question {turn} of 10
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onGoToReport}
-          disabled={!interviewDone || isLoading}
-            className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gray-100 rounded-md text-sm text-gray-600 hover:bg-gray-200"
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M17 7V5c0-1-1-2-2-2h-4c-1 0-2 1-2 2v2h2v-2zm2 12l-5-5 1.4-1.4L21 13l-4.6 4.6z" />
-            </svg>
-            Go to Report
-          </button>
-        </div>
-      </header>
+    <div className="interview-screen">
+      <InterviewerAvatar state={avatarState} className="interviewer-avatar-wrap--interview" />
 
-      {/* Main interview content */}
-      <main className="flex-1 p-4 overflow-y-auto">
+      <div className="interview-overlay">
         {!sessionId ? null : (
-          <div className="max-w-4xl mx-auto">
-            {/* Question display */}
+          <>
             {error && (
-              <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+              <p role="alert" className="interview-page-error">
                 {error}
               </p>
             )}
 
-            <div className="mb-6 grid items-center gap-5 md:grid-cols-[minmax(200px,280px)_1fr]">
-              <div className="mx-auto w-full max-w-[260px]">
-                <InterviewerAvatar state={avatarState} />
-                <p className="mt-2 text-center text-sm text-gray-500" aria-live="polite">
-                  {avatarStatus}
+            <div className="interview-camera-tile">
+              {cameraReady ? (
+                <video
+                  ref={cameraRef}
+                  className="interview-camera-video"
+                  autoPlay
+                  playsInline
+                  muted
+                  aria-label="Your local camera preview"
+                />
+              ) : (
+                <div className="interview-camera-message">
+                  <span title={cameraError}>
+                    {cameraLoading ? "Starting camera…" : cameraError ? "Camera unavailable" : "Camera preview unavailable"}
+                  </span>
+                  {!cameraLoading && cameraError && (
+                    <button
+                      type="button"
+                      onClick={() => setCameraRetry((retry) => retry + 1)}
+                      className="interview-camera-retry"
+                    >
+                      Retry camera access
+                    </button>
+                  )}
+                </div>
+              )}
+              {cameraReady && <span className="interview-camera-label">Your camera · local preview</span>}
+            </div>
+
+            <section className="interview-question-overlay" aria-live="polite">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-blue-200">
+                Question {turn} of 10
+              </p>
+              <h3 className="line-clamp-4 text-sm font-semibold leading-snug text-white sm:text-sm">
+                {currentQuestion}
+              </h3>
+              {evaluation && !isLoading && (
+                <p className="mt-2 line-clamp-2 text-xs text-white/80 sm:text-sm">
+                  Feedback: {evaluation.feedback}
                 </p>
-              </div>
-              <div className="flex items-start justify-between gap-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm md:p-6">
-                <p className="text-lg leading-relaxed">{currentQuestion}</p>
-                <button
-                  type="button"
-                  onClick={replayQuestion}
-                  disabled={isSpeechLoading || !currentQuestion}
-                  aria-label={isSpeechLoading ? "Loading question audio" : isSpeaking ? "Replay question" : "Speak question"}
-                  title={isSpeechLoading ? "Loading question audio" : isSpeaking ? "Replay question" : "Speak question"}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
-                >
-                  <Volume2 size={20} />
-                  <span>{isSpeechLoading ? "Loading voice…" : isSpeaking ? "Replay" : "Speak question"}</span>
-                </button>
-              </div>
+              )}
               {speechError && (
-                <p role="status" className="mt-2 text-sm text-amber-700 md:col-start-2">
+                <p role="status" className="mt-2 text-xs text-amber-200 sm:text-sm">
                   {speechError}
                 </p>
               )}
-            </div>
+            </section>
 
-            {/* Answer input area */}
-            <div className="mb-6">
-              <label className="block text-gray-700 font-medium mb-2">
-                Your answer:
-              </label>
-              <textarea
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                rows={3}
-                placeholder="Type your answer here..."
-                className={`w-full px-4 py-3 rounded-md border-gray-300 focus:border-primary-500 focus:ring-primary-500 resize-sm
-                           transition-colors
-                           ${isLoading ? "pointer-events:none opacity:0.5" : ""}`}
-                disabled={isLoading}
-                aria-label="Your answer"
-              ></textarea>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
+            <div className="interview-controls-overlay">
+              {answerFinished ? (
                 <button
                   type="button"
-                  onClick={toggleListening}
-                  disabled={isLoading || interviewDone}
-                  aria-pressed={isListening}
-                  className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
-                    isListening ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700"
-                  }`}
+                  onClick={handleSubmit}
+                  disabled={isLoading || interviewDone || !answer.trim()}
+                  className="rounded-md bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {isListening ? <MicOff size={18} /> : <Mic size={18} />}
-                  {isListening ? "Stop recording" : "Speak answer"}
+                  {isLoading ? "Processing…" : "Next"}
                 </button>
-                <span aria-live="polite" className="text-sm text-gray-500">
-                  {isListening
-                    ? "Listening…"
-                    : isSpeaking
-                      ? "Interviewer is speaking…"
-                      : "You can edit your answer before submitting."}
-                </span>
-              </div>
-              {isLoading && (
-                <p className="mt-2 text-sm text-gray-500">Evaluating your answer...</p>
+              ) : isFinishingAnswer ? (
+                <button
+                  type="button"
+                  disabled
+                  className="rounded-md bg-emerald-600 px-4 py-3 text-sm font-semibold text-white opacity-70"
+                >
+                  Finishing answer…
+                </button>
+              ) : isListening ? (
+                <button
+                  type="button"
+                  onClick={finishAnswer}
+                  disabled={!answer.trim() || isLoading || interviewDone}
+                  className="rounded-md bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Finish answer
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startListening}
+                  disabled={isLoading || interviewDone}
+                  className="rounded-md bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {answer ? "Continue speaking" : "Start speaking"}
+                </button>
               )}
+              {turn > MIN_ANSWERS_BEFORE_FINISH && !interviewDone && (
+                <button
+                  type="button"
+                  onClick={handleFinishEarly}
+                  disabled={isLoading || isListening}
+                  className="rounded-md bg-white/20 px-4 py-3 text-sm font-semibold text-white hover:bg-white/30 disabled:opacity-50"
+                >
+                  Finish interview
+                </button>
+              )}
+              <span className="w-full text-center text-xs text-white drop-shadow sm:w-auto">
+                {isListening
+                  ? "Listening…"
+                  : answerFinished
+                    ? "Answer complete"
+                    : isSpeaking
+                      ? "Interviewer is speaking"
+                      : isSpeechLoading
+                        ? "Preparing question…"
+                        : "Speak when the question finishes"}
+              </span>
             </div>
-
-            {/* Evaluation feedback (shown after server responds) */}
-            {evaluation && !isLoading && (
-              <div className="mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                <p className="text-sm font-medium">Evaluation:</p>
-                <p className="text-sm text-gray-600 mt-1">
-                  {evaluation.feedback}
-                </p>
-                <div className="mt-2">
-                  <div className="text-xs text-gray-500">Technical Depth: {evaluation.technical_depth}/5</div>
-                  <div className="text-xs text-gray-500 mt-1">Clarity: {evaluation.clarity}/5</div>
-                  <div className="text-xs text-gray-500 mt-1">Relevance: {evaluation.relevance}/5</div>
-                </div>
-              </div>
-            )}
-
-            {/* Submit button */}
-            <button
-              onClick={handleSubmit}
-              disabled={isLoading || isListening || interviewDone || !answer.trim()}
-              // className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50"
-            >
-              {isLoading ? "Submitting..." : "Submit Answer"}
-            </button>
-            {turn > MIN_ANSWERS_BEFORE_FINISH && !interviewDone && (
-              <button
-                type="button"
-                onClick={handleFinishEarly}
-                disabled={isLoading || isListening}
-                className="ml-3 rounded-md bg-gray-200 px-4 py-2 font-medium text-gray-700 hover:bg-gray-300 disabled:opacity-50"
-              >
-                Finish interview and view report
-              </button>
-            )}
-          </div>
+          </>
         )}
-      </main>
+      </div>
     </div>
   );
 }
