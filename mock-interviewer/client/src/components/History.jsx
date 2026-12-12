@@ -1,20 +1,27 @@
 import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import Avatar from "./Avatar";
 
-function History({ onGoToReport }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  // In Phase 1, we don't persist interviews across restarts
-  // This would query the SQLite database in Phase 2
+function History({ onStartNewInterview, onViewReport }) {
   const [interviews, setInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    // For Phase 1, show empty state with instructions
-    // In Phase 2, this would fetch from /api/interviews
-    setLoading(false);
+    async function loadHistory() {
+      try {
+        const response = await fetch("/api/interview/interviews");
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load interview history.");
+        }
+        setInterviews(data.interviews || []);
+      } catch (err) {
+        setError(err.message || "Failed to load interview history.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadHistory();
   }, []);
 
   if (interviews.length === 0 && !loading) {
@@ -28,11 +35,10 @@ function History({ onGoToReport }) {
           </div>
           <h2 className="text-2xl font-bold mb-4">No Interview History</h2>
           <p className="text-gray-600 mb-6">
-            Your interview history will appear here after completing interviews.
-            In Phase 2, this will be persisted to a database.
+            {error || "Your interview history will appear here after completing interviews."}
           </p>
           <button
-            onClick={() => navigate("/")}
+            onClick={onStartNewInterview}
             className="bg-primary-600 text-white px-6 py-3 rounded-md font-medium hover:bg-primary-700 transition-colors"
           >
             Start New Interview
@@ -58,7 +64,7 @@ function History({ onGoToReport }) {
             </div>
             <div className="hidden md:flex items-center gap-4">
               <button
-                onClick={() => navigate("/")}
+                onClick={onStartNewInterview}
                 className="text-gray-600 hover:text-gray-900 text-sm"
               >
                 New Interview
@@ -88,6 +94,7 @@ function History({ onGoToReport }) {
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Role</th>
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Level</th>
                       <th className="p-3 text-left text-sm font-medium text-gray-600">Score</th>
+                      <th className="p-3 text-left text-sm font-medium text-gray-600">Report</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -104,6 +111,15 @@ function History({ onGoToReport }) {
                         </td>
                         <td className="p-3 text-sm font-medium">
                           {interview.final_score ? `${interview.final_score}/10` : "N/A"}
+                        </td>
+                        <td className="p-3 text-sm">
+                          <button
+                            onClick={() => onViewReport(interview.report_json)}
+                            disabled={!interview.report_json}
+                            className="text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+                          >
+                            View report
+                          </button>
                         </td>
                       </tr>
                     ))}

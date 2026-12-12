@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import db from "./db.js";
+import { connectDB, connection } from "./db.js";
 
 // Load environment variables
 dotenv.config();
@@ -51,10 +51,18 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Internal server error" });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`🚀 Mock Interviewer server running at http://localhost:${PORT}`);
-  console.log(`📡 CORS enabled for origin: ${FRONTEND_ORIGIN}`);
-});
+// Connect to MongoDB first, then start server
+connectDB()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`🚀 Mock Interviewer server running at http://localhost:${PORT}`);
+      console.log(`📡 CORS enabled for origin: ${FRONTEND_ORIGIN}`);
+      console.log(`📊 MongoDB connected: ${connection.name}`);
+    });
+  })
+  .catch((err) => {
+    console.error("Failed to connect to MongoDB, server not starting:", err);
+    process.exit(1);
+  });
 
 export default app;

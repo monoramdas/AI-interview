@@ -1,35 +1,12 @@
 import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import Avatar from "./Avatar";
 
-function Report({ onGoToHistory }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  // Get report data from URL state or session
-  const { report } = new URLSearchParams(location.search);
-  const [displayReport, setDisplayReport] = useState(null);
+function Report({ report, onGoToHistory, onNewInterview }) {
+  const [displayReport, setDisplayReport] = useState(report || null);
 
   useEffect(() => {
-    // Try to get report from navigate state or session storage
-    const reportData = sessionStorage.getItem("lastReport");
-    if (reportData) {
-      setDisplayReport(JSON.parse(reportData));
-    }
-  }, []);
-
-  // Handle finish from interview
-  useEffect(() => {
-    if (onGoToHistory) {
-      const handleFinish = (report) => {
-        setDisplayReport(report);
-        sessionStorage.setItem("lastReport", JSON.stringify(report));
-      };
-      // The onFinish callback from Interview component
-      // We'll listen for it via a different mechanism in full app
-    }
-  }, [onGoToHistory]);
+    setDisplayReport(report || null);
+  }, [report]);
 
   if (!displayReport) {
     return (
@@ -45,7 +22,7 @@ function Report({ onGoToHistory }) {
             Click "Start Interview" to begin your mock interview.
           </p>
           <button
-            onClick={() => navigate("/")}
+            onClick={onNewInterview}
             className="bg-primary-600 text-white px-6 py-3 rounded-md font-medium hover:bg-primary-700 transition-colors"
           >
             Start New Interview
@@ -89,7 +66,7 @@ function Report({ onGoToHistory }) {
             </div>
             <div className="hidden md:flex items-center gap-4">
               <button
-                onClick={() => navigate("/history")}
+                onClick={onGoToHistory}
                 className="text-gray-600 hover:text-gray-900 text-sm"
               >
                 History
@@ -142,7 +119,11 @@ function Report({ onGoToHistory }) {
             <div>
               <h3 className="text-lg font-medium mb-3">Strengths</h3>
               <ul className="space-y-2 text-gray-700">
-                {displayReport.strengths?.map((s, i) => (
+                {(Array.isArray(displayReport.strengths)
+                  ? displayReport.strengths
+                  : displayReport.strengths
+                    ? [displayReport.strengths]
+                    : []).map((s, i) => (
                   <li key={i} className="flex items-start">
                     <svg className="h-4 w-4 text-green-500 flex-shrink-0 mt-1" viewBox="0 0 24 24" fill="currentColor">
                       <path d="M12 5v5h4V5c0-1-1-2-2-2H6c-1 0-2 1-2 2v5zm8-5V5c0-1-1-2-2-2h-4c-1 0-2 1-2 2v5zm-5 8c-1.1 0-2 .9-2 2h2c0-1.1.9-2 2-2h2c1.1 0 2 .9 2 2v2c0 1.1.9 2 2 2h-2c0 1.1-.9 2-2 2h-2c-1.1 0-2-.9-2-2v-2zm13-5v5h4v-5c0-1-1-2-2-2h-4c-1 0-2 1-2-2v-5h4zm-8 5c1.1 0 2 .9 2 2h2c0-1.1-.9-2-2-2h-2c1.1 0 2-.9 2-2v-2c0-1.1-.9-2-2-2h-2c1.1 0 2 .9 2 2v2zm8-5V5c0-1-1-2-2-2h-4c-1 0-2 1-2-2v5h4v-5z" />
@@ -150,7 +131,7 @@ function Report({ onGoToHistory }) {
                     <span>{s}</span>
                   </li>
                 ))}
-                {!displayReport.strengths || displayReport.strengths.length === 0 && (
+                {(!displayReport.strengths || displayReport.strengths.length === 0) && (
                   <li className="text-gray-500">Strong technical understanding demonstrated</li>
                 )}
               </ul>
@@ -185,12 +166,12 @@ function Report({ onGoToHistory }) {
           {/* Action buttons */}
           <div className="mt-6 flex gap-3">
             <button
-              onClick={() => navigate("/history")}
+              onClick={onGoToHistory}
               className="flex-1 py-3 px-4 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors text-sm">
               View History
             </button>
             <button
-              onClick={() => sessionStorage.removeItem("lastReport") && navigate("/")}
+            onClick={onNewInterview}
               className="flex-1 py-3 px-4 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors text-sm">
               New Interview
             </button>

@@ -1,10 +1,55 @@
 import express from "express";
-import { evaluateAnswer } from "../services/ai.js";
+import { EdgeTTS } from "node-edge-tts";
+import Interview from "../models/Interview.js";
+import Turn from "../models/Turn.js";
+import { evaluateAnswer, generateInterviewQuestion } from "../services/ai.js";
 
 const router = express.Router();
+const QUESTION_COUNT = 10;
 
 // In-memory session storage (for Phase 1, no Redis; sessions persist while server runs)
+// We'll still use this for real-time flow, but persist to DB for history
 const sessions = new Map();
+
+// POST /api/interview/speech - Synthesize a question with the female Edge TTS voice
+router.post("/speech", async (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+
+  if (!text || text.length > 2000) {
+    return res.status(400).json({ error: "Question text must be between 1 and 2000 characters." });
+  }
+
+  try {
+    const edgeTts = new EdgeTTS({
+      voice: "en-US-AriaNeural",
+      lang: "en-US",
+      outputFormat: "audio-24khz-48kbitrate-mono-mp3",
+      timeout: 20000,
+    });
+    const audioChunks = [];
+
+    for await (const chunk of edgeTts.streamAudio(text)) {
+      if (res.destroyed) return;
+      if (Buffer.isBuffer(chunk)) audioChunks.push(chunk);
+    }
+
+    if (res.destroyed) return;
+    if (audioChunks.length === 0) {
+      throw new Error("Edge TTS returned no audio.");
+    }
+
+    res.set({
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "no-store",
+    });
+    return res.send(Buffer.concat(audioChunks));
+  } catch (error) {
+    console.error("Edge TTS synthesis failed:", error?.name || "UnknownError");
+    return res.status(503).json({
+      error: "Interviewer voice is temporarily unavailable. Please try again.",
+    });
+  }
+});
 
 // Helper: generate a session ID
 function generateSessionId() {
@@ -21,13 +66,46 @@ function getSession(sessionId) {
       level: null,
       history: [], // array of {question, answer, evaluation}
       nextOrder: 1,
+      interviewId: null,
+      currentQuestion: null,
     });
   }
   return sessions.get(sessionId);
 }
 
+function createReport(session, history) {
+  const evaluations = history.map((turn) => turn.evaluation);
+  const average = (field) =>
+    evaluations.reduce((sum, evaluation) => sum + (evaluation[field] || 0), 0) / evaluations.length;
+  const averageScores = {
+    technical_depth: Math.round(average("technical_depth") * 10) / 10,
+    clarity: Math.round(average("clarity") * 10) / 10,
+    relevance: Math.round(average("relevance") * 10) / 10,
+  };
+  const overallScoreOutOf10 =
+    Math.round(((averageScores.technical_depth + averageScores.clarity + averageScores.relevance) / 3) * 2 * 10) / 10;
+
+  return {
+    sessionId: session.id,
+    role: session.role,
+    level: session.level,
+    totalQuestions: evaluations.length,
+    averageScores,
+    individualEvaluations: evaluations,
+    strengths: Object.entries(averageScores)
+      .filter(([, score]) => score >= 4)
+      .map(([criterion]) => `Strong ${criterion.replace("_", " ")} demonstrated.`),
+    improvements: Object.entries(averageScores)
+      .filter(([, score]) => score < 3.5)
+      .map(([criterion]) => `Work on improving ${criterion.replace("_", " ")}.`),
+    overallScoreOutOf10,
+    overallFeedback: evaluations.map((evaluation) => evaluation.feedback).filter(Boolean).join(" "),
+    createdAt: new Date().toISOString(),
+  };
+}
+
 // POST /api/interview/start - Create session and return first question
-router.post("/start", (req, res) => {
+router.post("/start", async (req, res) => {
   try {
     const { cvData, role, level } = req.body;
 
@@ -35,24 +113,41 @@ router.post("/start", (req, res) => {
       return res.status(400).json({ error: "cvData and role are required." });
     }
 
+    const normalizedLevel = { Entry: "Junior", Mid: "Mid-level" }[level] || level || "Junior";
+    const firstQuestion = await generateInterviewQuestion(cvData, role, normalizedLevel, []);
+
+    // Save interview record to MongoDB
+    const newInterview = new Interview({
+      role,
+      level: normalizedLevel,
+      cv_json: cvData,
+    });
+
+    const savedInterview = await newInterview.save();
     const sessionId = generateSessionId();
     const session = getSession(sessionId);
-
     session.cvData = cvData;
     session.role = role;
-    session.level = level || "Entry";
-
-    // TODO: In Phase 1, we'll return a static first question for now
-    // In full implementation, the LLM would generate the first question based on cvData, role, level
-    const firstQuestion = `Welcome to your mock interview for the role of ${role} (${level || "Entry"} level). Based on your CV, could you tell me about your most relevant project experience?`;
+    session.level = normalizedLevel;
+    session.interviewId = savedInterview._id;
+    session.currentQuestion = firstQuestion;
 
     res.json({
       sessionId,
       firstQuestion,
+      interviewId: savedInterview._id,
     });
   } catch (error) {
     console.error("Interview start error:", error);
-    res.status(500).json({ error: error.message || "Failed to start interview" });
+    const rateLimited = /429|rate.?limit|quota/i.test(error.message || "");
+    const providerUnavailable = /not configured|API key/i.test(error.message || "");
+    res.status(rateLimited || providerUnavailable ? 503 : 500).json({
+      error: rateLimited
+        ? "The AI service is busy. Please wait a moment and try again."
+        : providerUnavailable
+          ? "The AI service is not configured. Check your LLM provider and API key."
+        : error.message || "Failed to start interview",
+    });
   }
 });
 
@@ -65,61 +160,76 @@ router.post("/answer", async (req, res) => {
       return res.status(400).json({ error: "sessionId and answer are required." });
     }
 
-    const session = getSession(sessionId);
+    const session = sessions.get(sessionId);
 
-    if (!session.cvData) {
+    if (!session || !session.cvData || !session.currentQuestion) {
       return res.status(400).json({ error: "No CV data loaded for this session." });
     }
 
     const orderIndex = session.nextOrder;
+    const question = session.currentQuestion;
 
     // Evaluate the answer using the LLM evaluator
-    let evaluation;
-    try {
-      evaluation = await evaluateAnswer(answer, session.cvData, session.role, session.level);
-    } catch (evalError) {
-      console.error("LLM evaluation error:", evalError);
-      // Fallback to heuristic evaluation
-      evaluation = evaluateAnswerHeuristic(answer, session.cvData, session.role, session.level);
-    }
-
-    // Store the turn in database (if we had an active interview ID)
-    // For now, just track in memory
-    session.history.push({
-      question: session.history.length > 0 ? session.history[session.history.length - 1].question : "",
+    const evaluation = await evaluateAnswer(answer, question, session.cvData, session.role, session.level);
+    const updatedHistory = [...session.history, {
+      question,
       answer,
       evaluation,
       orderIndex,
-    });
+    }];
+    const nextQuestion =
+      orderIndex < QUESTION_COUNT
+        ? await generateInterviewQuestion(session.cvData, session.role, session.level, updatedHistory)
+        : null;
 
-    // Check if we've reached 6 questions
-    if (orderIndex >= 6) {
-      // Interview finished
+    await new Turn({
+      interviewId: session.interviewId,
+      question,
+      answer,
+      evaluation_json: evaluation,
+      order_index: orderIndex,
+    }).save();
+    session.history = updatedHistory;
+    session.nextOrder = orderIndex + 1;
+    session.currentQuestion = nextQuestion;
+
+    if (orderIndex === QUESTION_COUNT) {
+      const report = createReport(session, session.history);
+      await Interview.findByIdAndUpdate(session.interviewId, {
+        final_score: report.overallScoreOutOf10,
+        report_json: report,
+        questionsAsked: QUESTION_COUNT,
+      });
+
       return res.json({
         done: true,
         evaluation,
-        message: "Interview complete. 6 questions answered.",
+        report,
+        message: `Interview complete. ${QUESTION_COUNT} questions answered.`,
       });
     }
-
-    // Generate next question
-    const nextQuestion = generateNextQuestion(session.history, session.cvData, session.role, session.level, orderIndex + 1);
-
-    session.nextOrder = orderIndex + 2;
 
     res.json({
       evaluation,
       nextQuestion,
-      orderIndex,
+      orderIndex: session.nextOrder,
     });
   } catch (error) {
     console.error("Interview answer error:", error);
-    res.status(500).json({ error: error.message || "Failed to process answer" });
+    const rateLimited = /429|rate.?limit|quota/i.test(error.message || "");
+    const providerUnavailable = /not configured|API key/i.test(error.message || "");
+    res.status(rateLimited || providerUnavailable ? 503 : 500).json({
+      error: rateLimited
+        ? "The AI service is busy. Please wait a moment and try again."
+        : providerUnavailable
+          ? "The AI service is not configured. Check your LLM provider and API key."
+        : error.message || "Failed to process answer",
+    });
   }
 });
 
 // POST /api/interview/finish - Return final report
-router.post("/finish", (req, res) => {
+router.post("/finish", async (req, res) => {
   try {
     const { sessionId } = req.body;
 
@@ -127,46 +237,24 @@ router.post("/finish", (req, res) => {
       return res.status(400).json({ error: "sessionId is required." });
     }
 
-    const session = getSession(sessionId);
+    const session = sessions.get(sessionId);
 
-    if (!session.cvData) {
+    if (!session || !session.cvData) {
       return res.status(400).json({ error: "No CV data loaded for this session." });
     }
 
-    // Compute averages in code (not by LLM)
-    const evaluations = session.history.map((t) => t.evaluation);
-    const avgTechnicalDepth = evaluations.reduce((sum, t) => sum + (t.technical_depth || 0), 0) / evaluations.length;
-    const avgClarity = evaluations.reduce((sum, t) => sum + (t.clarity || 0), 0) / evaluations.length;
-    const avgRelevance = evaluations.reduce((sum, t) => sum + (t.relevance || 0), 0) / evaluations.length;
+    if (session.history.length === 0) {
+      return res.status(400).json({ error: "Answer at least one question before requesting a report." });
+    }
 
-    // Ask LLM to write overall summary
-    // TODO: Full LLM summary generation
+    const report = createReport(session, session.history);
 
-    // Build final report object
-    const report = {
-      sessionId,
-      role: session.role,
-      level: session.level,
-      totalQuestions: evaluations.length,
-      averageScores: {
-        technical_depth: Math.round(avgTechnicalDepth * 10) / 10,
-        clarity: Math.round(avgClarity * 10) / 10,
-        relevance: Math.round(avgRelevance * 10) / 10,
-      },
-      individualEvaluations: evaluations,
-      strengths: "Based on your answers, you demonstrated solid understanding of core concepts.",
-      weaknesses: "Areas for improvement include providing more specific examples and clearer technical explanations.",
-      improvements: [
-        "Add more quantifiable achievements to your project descriptions",
-        "Practice explaining technical trade-offs with concrete examples",
-        "Prepare 2-3 STAR-format stories about your experience",
-      ],
-      overallScoreOutOf10: Math.round(((avgTechnicalDepth + avgClarity + avgRelevance) / 3) * 2 * 10) / 10,
-      createdAt: new Date().toISOString(),
-    };
-
-    // In a full implementation, we would save to SQLite here
-    // db.prepare("INSERT INTO interviews ...").run(...);
+    // Save the report to MongoDB
+    await Interview.findByIdAndUpdate(session.interviewId, {
+      final_score: report.overallScoreOutOf10,
+      report_json: report,
+      questionsAsked: session.history.length,
+    });
 
     res.json({
       done: true,
@@ -179,84 +267,28 @@ router.post("/finish", (req, res) => {
 });
 
 // GET /api/interviews - History
-router.get("/interviews", (_req, res) => {
-  // In Phase 1, return empty history since we don't persist to DB across restarts
-  // Full implementation would query the SQLite database
-  res.json({
-    interviews: [],
-    message: "History available after persisting to database (Phase 2)",
-  });
+router.get("/interviews", async (_req, res) => {
+  try {
+    // Query MongoDB for all interviews with their reports
+    const interviews = await Interview.find({})
+      .sort({ created_at: -1 })
+      .limit(50);
+
+    res.json({
+      interviews: interviews.map((interview) => ({
+        id: interview._id,
+        role: interview.role,
+        level: interview.level,
+        final_score: interview.final_score,
+        created_at: interview.created_at,
+        report_json: interview.report_json,
+      })),
+      message: "Interview history from MongoDB",
+    });
+  } catch (error) {
+    console.error("Error fetching interviews:", error);
+    res.status(500).json({ error: error.message || "Failed to fetch interview history" });
+  }
 });
-
-// Simple answer evaluator (fallback for Phase 1 before LLM integration)
-function evaluateAnswerHeuristic(answer, cvData, role, level) {
-  // Basic heuristic evaluation based on answer length and content keywords
-  const answerLower = (answer || "").toLowerCase();
-  const cvTextLower = (cvData || "").toLowerCase();
-
-  // Determine scores based on answer quality heuristics
-  let technicalDepth = 3; // default middle
-  let clarity = 3;
-  let relevance = 3;
-
-  // Check for specific technical keywords based on role
-  const technicalKeywords = {
-    "backend engineer": ["api", "database", "server", "endpoint", "query"],
-    "frontend engineer": ["component", "ui", "react", "javascript", "css"],
-    "full stack": ["database", "api", "frontend", "backend", "full"],
-  };
-
-  const roleKeywords = technicalKeywords[role.toLowerCase()] || [];
-
-  // Simple scoring: longer answers tend to be more detailed
-  const answerLength = answerLower.length;
-
-  if (answerLength > 300) {
-    technicalDepth = 4;
-    clarity = 4;
-  } else if (answerLength > 150) {
-    technicalDepth = 3;
-    clarity = 3;
-  } else {
-    technicalDepth = 2;
-    clarity = 2;
-  }
-
-  // Check for role-relevant keywords to adjust relevance
-  if (roleKeywords.some((kw) => cvTextLower.includes(kw))) {
-    relevance = 4;
-  }
-
-  // If answer mentions specific projects from CV, boost relevance
-  if (cvTextLower.includes("project") && answerLength > 100) {
-    relevance = Math.min(5, relevance + 1);
-  }
-
-  return {
-    technical_depth: technicalDepth,
-    clarity: clarity,
-    relevance: relevance,
-    feedback: `Answer evaluated: ${answerLength} characters. Technical depth: ${technicalDepth}, Clarity: ${clarity}, Relevance: ${relevance}.`,
-  };
-}
-
-// Generate next question based on conversation history
-function generateNextQuestion(history, cvData, role, level, order) {
-  // Simple question generation based on turn number
-  const questions = [
-    `Tell me about yourself and your background relevant to the ${role} role.`,
-    `Describe your most significant project experience. What was your role and what technologies did you use?`,
-    `What are the key challenges you faced in your previous role, and how did you overcome them?`,
-    `Can you walk me through your approach to solving a technical problem related to ${role}?`,
-    `How do you stay current with new technologies and trends in your field?`,
-    `Do you have any questions for me about the role or company?`,
-  ];
-
-  if (order <= questions.length) {
-    return questions[order - 1];
-  }
-
-  return "Thank you for your time. Is there anything else you'd like to discuss?";
-}
 
 export default router;

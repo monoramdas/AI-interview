@@ -3,7 +3,6 @@ import multer from "multer";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
 import { extractCVData } from "../services/ai.js";
-import db from "../db.js";
 
 // Configure multer: store temp files in memory, delete after parsing
 const storage = multer.memoryStorage();
@@ -50,22 +49,14 @@ router.post(
 
       // Clean up temp file (in-memory storage, but good practice to clear buffer)
       req.file.buffer = null;
+      if (typeof cvText !== "string" || !cvText.trim()) {
+        return res.status(422).json({
+          error: "No readable text was found in the CV. Scanned PDFs need OCR before upload.",
+        });
+      }
 
       // Send CV text to LLM for structured extraction using the AI wrapper
-      let cvData;
-      try {
-        cvData = await extractCVData(cvText, process.env.LLM_PROVIDER || "gemini");
-      } catch (aiError) {
-        console.error("CV LLM extraction error:", aiError);
-        // Fallback: return minimal structured data
-        cvData = {
-          name: "Unknown",
-          skills: [],
-          projects: [],
-          experience: [],
-          education: [],
-        };
-      }
+      const cvData = await extractCVData(cvText, process.env.LLM_PROVIDER || "gemini");
 
       res.json({
         success: true,
@@ -78,8 +69,17 @@ router.post(
         cvTextPreview: cvText.substring(0, 500),
       });
     } catch (error) {
+      if (req.file) req.file.buffer = null;
       console.error("CV parsing error:", error);
-      res.status(500).json({ error: error.message || "Failed to parse CV" });
+      const rateLimited = /429|rate.?limit|quota/i.test(error.message || "");
+      const providerUnavailable = /not configured|API key/i.test(error.message || "");
+      res.status(rateLimited || providerUnavailable ? 503 : 500).json({
+        error: rateLimited
+          ? "The AI service is busy. Please wait a moment and try again."
+          : providerUnavailable
+            ? "The AI service is not configured. Check your LLM provider and API key."
+            : error.message || "Failed to parse CV",
+      });
     }
   }
 );

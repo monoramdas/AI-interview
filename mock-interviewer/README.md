@@ -199,6 +199,7 @@ mock-interviewer/
 
 - User selects a target role (e.g., "Backend Engineer") and level (e.g., "Junior")
 - Server creates a session and generates the first question via the LLM
+- Questions are spoken with the female `en-US-AriaNeural` Edge TTS voice. Only question text is sent to Microsoft Edge's online speech service; generated audio is not saved.
 - For each of 6 turns:
   - User types an answer
   - Server evaluates the answer using the LLM evaluator, returning `{ technical_depth, clarity, relevance, feedback }` (1-5 scale)

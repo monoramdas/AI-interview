@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import UploadCV from "./components/UploadCV";
 import Interview from "./components/Interview";
 import Report from "./components/Report";
 import History from "./components/History";
-import Avatar from "./components/Avatar";
+import InterviewerAvatarDemo from "./components/InterviewerAvatarDemo";
 
 function App() {
   const [currentView, setCurrentView] = useState("upload");
+  const [report, setReport] = useState(null);
 
   const views = {
     upload: () => (
@@ -17,24 +17,29 @@ function App() {
     ),
     interview: () => (
       <div className="min-h-screen">
-        <Avatar />
         <Interview onFinish={finishInterview} onGoToReport={goToReport} />
       </div>
     ),
     report: () => (
       <div className="min-h-screen">
-        <Report onGoToHistory={goToHistory} />
+        <Report report={report} onGoToHistory={goToHistory} onNewInterview={startNewInterview} />
       </div>
     ),
     history: () => (
       <div className="min-h-screen">
-        <History onGoToReport={goToReport} />
+        <History onStartNewInterview={startNewInterview} onViewReport={viewSavedReport} />
       </div>
     ),
+    avatarDemo: () => <InterviewerAvatarDemo />,
   };
 
   function startInterview() {
     setCurrentView("interview");
+  }
+
+  function finishInterview(finalReport) {
+    setReport(finalReport);
+    setCurrentView("report");
   }
 
   function goToReport() {
@@ -43,6 +48,16 @@ function App() {
 
   function goToHistory() {
     setCurrentView("history");
+  }
+
+  function viewSavedReport(savedReport) {
+    setReport(savedReport);
+    setCurrentView("report");
+  }
+
+  function startNewInterview() {
+    setReport(null);
+    setCurrentView("upload");
   }
 
   return (
@@ -61,9 +76,15 @@ function App() {
               <span className="text-xl font-semibold">AI Interviewer</span>
             </div>
             <div className="hidden md:flex items-center gap-4">
-              <Link to="/history" className="text-gray-600 hover:text-gray-900 text-sm">
+              <button onClick={goToHistory} className="text-gray-600 hover:text-gray-900 text-sm">
                 History
-              </Link>
+              </button>
+              <button
+                onClick={() => setCurrentView("avatarDemo")}
+                className="text-gray-600 hover:text-gray-900 text-sm"
+              >
+                Avatar demo
+              </button>
             </div>
           </div>
         </div>

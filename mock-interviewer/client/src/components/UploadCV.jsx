@@ -6,23 +6,30 @@ function UploadCV({ onStartInterview }) {
   const [role, setRole] = useState("");
   const [level, setLevel] = useState("");
   const [cvPreview, setCvPreview] = useState(null);
+  const [cvData, setCvData] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
 
   const handleFileChange = async (e) => {
     const selectedFile = e.target.files[0];
+    setFile(selectedFile);
+    setCvData(null);
+    setCvPreview(null);
     if (!selectedFile) return;
 
     // Validate file type
     const ext = selectedFile.name.split(".").pop().toLowerCase();
     if (ext !== "pdf" && ext !== "docx") {
+      setFile(null);
       setError("Invalid file type. Only PDF and DOCX are allowed.");
       return;
     }
 
     // Validate file size (5 MB)
     if (selectedFile.size > 5 * 1024 * 1024) {
+      setFile(null);
       setError("File too large. Maximum size is 5 MB.");
       return;
     }
@@ -48,9 +55,10 @@ function UploadCV({ onStartInterview }) {
 
       // Show preview of parsed result
       setCvPreview(data.cvTextPreview || "CV parsed successfully.");
-
-      // In a full implementation, we'd show the structured JSON preview
-      // and let the user confirm it matches their CV
+      if (!data.cvData) {
+        throw new Error("The CV parser did not return structured CV data.");
+      }
+      setCvData(data.cvData);
 
     } catch (err) {
       console.error("CV upload error:", err);
@@ -60,39 +68,41 @@ function UploadCV({ onStartInterview }) {
     }
   };
 
-  const handleStart = () => {
-    if (!file || !role) {
+  const handleStart = async () => {
+    if (!file || !cvData || !role) {
       setError("Please upload a CV and enter a target role.");
       return;
     }
-    if (!level) setLevel("Entry"); // default level
 
-    // Call server to start interview
-    fetch("/api/interview/start", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        cvData: { /* will be populated after parsing */ },
-        role,
-        level,
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.sessionId) {
-          // Store CV data in session and proceed
-          onStartInterview();
-          navigate("/interview");
-        } else {
-          setError(data.error || "Failed to start interview");
-        }
-      })
-      .catch((err) => {
-        console.error("Start interview error:", err);
-        setError("Failed to start interview. Please try again.");
+    setError(null);
+    setIsStarting(true);
+    try {
+      const response = await fetch("/api/interview/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cvData, role, level: level || "Junior" }),
       });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to start interview");
+      }
+
+      onStartInterview();
+      navigate("/interview", {
+        state: {
+          sessionId: data.sessionId,
+          firstQuestion: data.firstQuestion,
+          role,
+          level: level || "Junior",
+        },
+      });
+    } catch (err) {
+      console.error("Start interview error:", err);
+      setError(err.message || "Failed to start interview. Please try again.");
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   return (
@@ -157,10 +167,10 @@ function UploadCV({ onStartInterview }) {
       {/* Start button */}
       <button
         onClick={handleStart}
-        // disabled={!file || !role || isUploading}
-        className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50"
+        disabled={!file || !cvData || !role || isUploading || isStarting}
+        // className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50"
       >
-        {isUploading ? "Processing CV..." : role ? "Start Interview" : "Enter role and start"}
+        {isUploading ? "Processing CV..." : isStarting ? "Starting interview..." : "Start Interview"}
       </button>
     </div>
   );
