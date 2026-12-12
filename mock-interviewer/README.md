@@ -200,6 +200,8 @@ mock-interviewer/
 - User selects a target role (e.g., "Backend Engineer") and level (e.g., "Junior")
 - Server creates a session and generates the first question via the LLM
 - Questions are spoken with the female `en-US-AriaNeural` Edge TTS voice. Only question text is sent to Microsoft Edge's online speech service; generated audio is not saved.
+- The interviewer speaks each question automatically, then starts voice-answer recognition. The candidate selects **Finish answer** before **Next** appears. The camera preview stays local to the browser and camera tracks stop when leaving the interview.
+- The interview layout fits the viewport without page scrolling, and **Finish interview** becomes available after two answered questions.
 - For each of 6 turns:
   - User types an answer
   - Server evaluates the answer using the LLM evaluator, returning `{ technical_depth, clarity, relevance, feedback }` (1-5 scale)

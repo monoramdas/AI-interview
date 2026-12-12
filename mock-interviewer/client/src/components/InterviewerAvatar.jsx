@@ -18,7 +18,7 @@ function getMouthForLoudness(loudness) {
   return "wide";
 }
 
-function InterviewerAvatar({ state = "idle", audioUrl = null, onSpeechEnd }) {
+function InterviewerAvatar({ state = "idle", audioUrl = null, onSpeechEnd, className = "" }) {
   const [mouth, setMouth] = useState("closed");
   const [eyesClosed, setEyesClosed] = useState(false);
   const [assetsMissing, setAssetsMissing] = useState(false);
@@ -196,7 +196,7 @@ function InterviewerAvatar({ state = "idle", audioUrl = null, onSpeechEnd }) {
   }
 
   return (
-    <div className="interviewer-avatar-wrap">
+    <div className={`interviewer-avatar-wrap ${className}`}>
       <div
         className={`interviewer-avatar interviewer-avatar--${state} ${
           assetsMissing ? "interviewer-avatar--portrait" : ""

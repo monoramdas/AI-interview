@@ -29,13 +29,13 @@ function InterviewerAvatarDemo() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 p-6">
-      <header className="text-center">
+    <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 p-6">
+      <div className="text-center">
         <h1 className="text-2xl font-bold text-gray-900">Interviewer avatar demo</h1>
         <p className="mt-2 text-sm text-gray-600">
           Switch expressions or choose an audio file to preview lip-sync.
         </p>
-      </header>
+      </div>
 
       <InterviewerAvatar
         state={state}
@@ -77,7 +77,7 @@ function InterviewerAvatarDemo() {
           If autoplay is blocked, click <strong>Play speech</strong> under the avatar.
         </p>
       )}
-    </main>
+    </div>
   );
 }
 

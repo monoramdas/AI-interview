@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="144" viewBox="0 0 640 144" role="img" aria-labelledby="logo-title logo-desc">
+  <title id="logo-title">InterviewAI</title>
+  <desc id="logo-desc">InterviewAI logo with a rounded gradient speech mark and audio waveform, followed by the InterviewAI wordmark.</desc>
+  <defs>
+    <linearGradient id="mark-gradient" x1="12" y1="10" x2="112" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="0.58" stop-color="#5145D8"/>
+      <stop offset="1" stop-color="#0F285C"/>
+    </linearGradient>
+    <linearGradient id="wave-gradient" x1="28" y1="38" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A5B4FC"/>
+      <stop offset="0.56" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#2DD4BF"/>
+    </linearGradient>
+    <linearGradient id="ai-gradient" x1="486" y1="54" x2="590" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="0.54" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#14B8A6"/>
+    </linearGradient>
+    <filter id="mark-shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#312E81" flood-opacity="0.2"/>
+    </filter>
+  </defs>
+
+  <!-- Speech mark -->
+  <g filter="url(#mark-shadow)">
+    <path d="M30 15h64c14.36 0 26 11.64 26 26v46c0 14.36-11.64 26-26 26H66l-20 16v-16h-16C15.64 113 4 101.36 4 87V41c0-14.36 11.64-26 26-26Z" fill="url(#mark-gradient)"/>
+    <path d="M31 15.75h63c13.95 0 25.25 11.3 25.25 25.25v45.5c0 13.95-11.3 25.25-25.25 25.25H65.74l-18.99 15.19V111.75H31C17.05 111.75 5.75 100.45 5.75 86.5V41C5.75 27.05 17.05 15.75 31 15.75Z" fill="none" stroke="#C7D2FE" stroke-opacity="0.24" stroke-width="1.5"/>
+  </g>
+
+  <!-- Audio waveform -->
+  <g fill="none" stroke="url(#wave-gradient)" stroke-linecap="round" stroke-width="8">
+    <path d="M31 57v22"/>
+    <path d="M47 43v50"/>
+    <path d="M63 33v70"/>
+    <path d="M79 48v40"/>
+    <path d="M95 58v20"/>
+  </g>
+  <circle cx="104" cy="28" r="5" fill="#2DD4BF"/>
+  <circle cx="104" cy="28" r="9" fill="#2DD4BF" opacity="0.18"/>
+
+  <!-- Wordmark -->
+  <text x="151" y="91" font-family="Inter, Plus Jakarta Sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="58" font-weight="750" letter-spacing="-2.2" fill="#111827">Interview</text>
+  <text x="447" y="91" font-family="Inter, Plus Jakarta Sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="58" font-weight="800" letter-spacing="-2.2" fill="url(#ai-gradient)">AI</text>
+</svg>

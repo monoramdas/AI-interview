@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-function UploadCV({ onStartInterview }) {
+function UploadCV() {
   const [file, setFile] = useState(null);
   const [role, setRole] = useState("");
   const [level, setLevel] = useState("");
@@ -88,7 +88,6 @@ function UploadCV({ onStartInterview }) {
         throw new Error(data.error || "Failed to start interview");
       }
 
-      onStartInterview();
       navigate("/interview", {
         state: {
           sessionId: data.sessionId,
